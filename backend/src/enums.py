@@ -17,3 +17,14 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class ResurveyState(StrEnum):
+    OPEN = "open"
+    ASSESSED = "assessed"
+
+
+class Rollover(StrEnum):
+    ADOPT = "adopt"
+    RETAIN = "retain"
+    INSUFFICIENT = "insufficient_evidence"

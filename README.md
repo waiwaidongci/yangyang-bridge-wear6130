@@ -31,6 +31,17 @@ curl --fail http://127.0.0.1:18240/api/workflow
 6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。
 7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。
 
+## 现场量尺换班
+
+用现场量尺决定磨耗模型是否换班。前提是同一数据批次上已有两个审核通过的运行：在职模型与候选模型。
+
+1. 分析员向 `POST /api/resurveys` 提交 `incumbent_run_id`、`candidate_run_id`、量尺日 `survey_date`（默认当天）与当日名额 `quota`，可附 `seed` 复现抽签；重复请求复用 `Idempotency-Key`。
+2. 建批次时冻结两套预测：旧模型报高风险（`review`）的样点优先占名额，剩余名额从其他样点中随机抽取，每个样点的入选概率随批次落库。
+3. 现场回执经 `POST /api/resurveys/{id}/receipts` 上报，乱序照收。同一样点的相同重报幂等忽略、不重复占名额也不重复计入误差；数值不同的重报返回 409。
+4. 回执齐了自动按各样点的入选机会（Horvitz–Thompson，权重 = 1/入选概率）折算同批平均绝对误差，批次转入 `assessed`。
+5. 哪一组有样点却分不到名额，照常复测，换班结果记为 `insufficient_evidence`。否则候选模型误差 ≤ 原门槛 2.5 且小于在职模型误差时为 `adopt`（接班），其余为 `retain`。
+6. `GET /api/resurveys/{id}` 查看批次与结论，`GET /api/resurveys/{id}/points` 分页查看样点、名额与回执状态。
+
 登录请求样例
 
 ```bash
@@ -57,7 +68,8 @@ curl --fail http://127.0.0.1:18240/api/auth/login \
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
+- `backend/src/domain/` 定义观测、算法、复核门槛、量尺换班和样本。
+- `backend/tests/` 覆盖名额分配、入选概率折算与换班判定的单元及端到端测试。
 - `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。

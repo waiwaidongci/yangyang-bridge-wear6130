@@ -30,6 +30,12 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "resurvey": {
+            "resource": "/api/resurveys",
+            "rule": "候选模型现场误差过原门槛且小于在职模型误差才接班；分组有样点却分不到名额记为证据不足。",
+            "estimator": "horvitz_thompson",
+            "threshold": decision.RULE["threshold"],
+        },
     }
 
 
